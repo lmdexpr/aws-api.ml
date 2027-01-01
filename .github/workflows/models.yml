@@ -1,0 +1,78 @@
+# This workflow is managed by gh actions-lock.
+
+name: Models
+
+on:
+  schedule:
+    - cron: '0 0 * * 1'
+  # A dry run: everything but the pull request.
+  pull_request:
+    paths: [ 'scripts/update-models.sh', '.github/workflows/models.yml' ]
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+      actions: write # to dispatch CI: pull requests opened with GITHUB_TOKEN trigger no workflow
+    env:
+      BRANCH: models-update
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          # aws-c-auth fixtures; without them the sigv4 suite is skipped
+          submodules: true
+      - name: Fetch the Smithy models
+        id: fetch
+        run: |
+          source=$(./scripts/update-models.sh)
+          echo "source=$source" >> "$GITHUB_OUTPUT"
+          if git diff --quiet -- smithy/models; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: ocaml-dune/setup-dune@v2.1.0
+        if: steps.fetch.outputs.changed == 'true'
+        with:
+          # Keep in sync with ci.yml
+          version: 3.24.2
+          # build and runtest are left out: they run below, on the regenerated packages
+          steps: install-dune enable-pkg lazy-update-depexts install-depexts build-deps
+      - name: Regenerate the packages
+        if: steps.fetch.outputs.changed == 'true'
+        run: |
+          for model in smithy/models/*.json; do
+            package=aws_api_$(basename "$model" .json)
+            dune exec smithy/smithy_gen.exe -- "$model" > "$package/$package.ml"
+          done
+          git diff --stat
+          dune build
+          dune test
+      - name: Open a pull request
+        if: steps.fetch.outputs.changed == 'true' && github.event_name != 'pull_request'
+        env:
+          SOURCE: ${{ steps.fetch.outputs.source }}
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git switch -C "$BRANCH"
+          git add smithy/models 'aws_api_*'
+          git commit -m "chore(smithy): update Smithy models" -m "$SOURCE"
+          git push --force origin "$BRANCH"
+          if [ -z "$(gh pr list --head "$BRANCH" --state open --json number --jq '.[].number')" ]; then
+            gh pr create --head "$BRANCH" --title "chore(smithy): update Smithy models" \
+              --body "Regenerated from the latest Smithy models by the Models workflow." \
+              --assignee lmdexpr
+          fi
+          gh workflow run ci.yml --ref "$BRANCH"

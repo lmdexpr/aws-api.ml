@@ -1,0 +1,18 @@
+(lang dune 3.24)
+
+; Newer opam-overlays patch menhir, which ocamlformat is built with, through a file that
+; dune 3.24.2 leaves out when it builds a dev tool. Pin the commit dune.lock uses.
+
+(repository
+ (name pinned-overlay)
+ (url
+  "git+https://github.com/ocaml-dune/opam-overlays.git#99fc2e18c45b4761ed5f6d282910c03c97e32bce"))
+
+; Listing any lock directory drops the implicit dune.lock.
+
+(lock_dir
+ (path dune.lock))
+
+(lock_dir
+ (path "_build/.dev-tools.locks/ocamlformat")
+ (repositories pinned-overlay relocatable upstream))

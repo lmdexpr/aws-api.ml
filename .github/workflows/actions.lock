@@ -6,6 +6,9 @@ workflows:
     '.github/workflows/ci.yml':
         - 'actions/checkout@v7.0.1'
         - 'ocaml-dune/setup-dune@v2.1.0'
+    '.github/workflows/models.yml':
+        - 'actions/checkout@v7.0.1'
+        - 'ocaml-dune/setup-dune@v2.1.0'
     '.github/workflows/osv.yml':
         - 'actions/checkout@v7.0.1'
         - 'lmdexpr/dune-lock-osv@main'

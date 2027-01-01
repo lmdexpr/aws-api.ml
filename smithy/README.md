@@ -23,7 +23,9 @@ The generator runs in three pure steps; `smithy_gen.ml` does the I/O around them
 Each failure names the shape it comes from.
 
 Models come from [aws/api-models-aws][models] (`models/<service>/service/<version>/*.json`) and
-are vendored under `models/`.
+are vendored under `models/`. `scripts/update-models.sh` re-fetches them (needs `curl`). The Models
+workflow does it every Monday, regenerates the packages and opens a pull request from
+`models-update`.
 
 What is generated, and what is deliberately not:
 
